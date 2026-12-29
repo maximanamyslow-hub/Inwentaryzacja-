@@ -1,1 +1,91 @@
-HTML
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAXIMA Inwentaryzacja</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{background:#142536;color:white;font:18px Arial;padding:16px;margin:0}
+section{background:#243b50;padding:16px;border-radius:14px;margin-bottom:15px}
+input,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:9px;font-size:18px}
+button{background:#087e59;color:white;font-weight:bold}
+#reader{background:white;color:black}
+</style>
+</head>
+<body>
+<h1>MAXIMA</h1>
+<p>Inwentaryzacja 1.1</p>
+<section>
+<button onclick="scan()">Skanuj aparatem</button>
+<div id="reader"></div>
+<p id="status"></p>
+Kod kreskowy lub symbol
+<input id="kod">
+Nazwa towaru
+<input id="nazwa">
+Regal
+<input id="regal" value="A01">
+Ilosc
+<input id="ilosc" type="number" min="0" step="any">
+<button onclick="save()">Zapisz pozycje</button>
+</section>
+<section>
+<p id="licznik"></p>
+<div id="lista"></div>
+<button onclick="exportCSV()">Pobierz wyniki CSV</button>
+</section>
+<script>
+const el=id=>document.getElementById(id);
+let rows=JSON.parse(localStorage.getItem('maxima')||'[]');
+let scanner;
+let active=false;
+async function scan(){
+if(active)return;
+try{
+scanner=new Html5Qrcode("reader");
+active=true;
+await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:130}},async code=>{
+if(!active)return;
+active=false;
+el('kod').value=code;
+await scanner.stop();
+el('status').textContent="Odczytano kod";
+el('ilosc').focus();
+},()=>{});
+}catch(e){
+active=false;
+el('status').textContent="Blad aparatu: "+e;
+}}
+function save(){
+let k=el('kod').value.trim();
+let q=el('ilosc').value;
+if(!k||q===''||!Number.isFinite(Number(q))||Number(q)<0){alert('Podaj kod i prawidlowa ilosc');return;}
+rows.push([k,el('nazwa').value,el('regal').value,q]);
+localStorage.setItem('maxima',JSON.stringify(rows));
+el('kod').value='';
+el('nazwa').value='';
+el('ilosc').value='';
+show();
+}
+function show(){
+el('licznik').textContent='Zapisane pozycje: '+rows.length;
+el('lista').textContent='';
+rows.slice().reverse().forEach(r=>{
+let p=document.createElement('p');
+p.textContent=r.join(' | ');
+el('lista').appendChild(p);
+});
+}
+function exportCSV(){
+let csv=[['Kod','Nazwa','Regal','Ilosc'],...rows].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+a.download='MAXIMA_inwentaryzacja.csv';
+a.click();
+}
+show();
+</script>
+</body>
+</html>
