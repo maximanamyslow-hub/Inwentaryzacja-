@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAXIMA Magazyn 2.0</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{background:#142536;color:white;font:17px Arial;margin:0;padding:16px}
+section{background:#243b50;padding:16px;border-radius:12px;margin:12px 0}
+input,button{width:100%;padding:13px;margin:6px 0;border:0;border-radius:8px;font-size:17px}
+button{background:#087e59;color:white;font-weight:bold}
+small{color:#cbd5e1}
+.item{border-bottom:1px solid #657687;padding:10px 0}
+.item button{width:48%;font-size:14px}
+#reader{background:white;color:black}
+</style>
+</head>
+<body>
+<h1>MAXIMA</h1>
+<p>Magazyn 2.0 - TEST</p>
+<section>
+<b>Kartoteka towarow</b>
+<input type="file" id="file" accept=".csv,text/csv">
+<button onclick="loadCatalog()">Importuj kartoteke CSV</button>
+<small>Format: Kod;Symbol;Nazwa</small>
+<p id="catalogCount"></p>
+</section>
+<section>
+<button onclick="scan()">Skanuj aparatem</button>
+<div id="reader"></div>
+<p id="status"></p>
+Kod lub symbol
+<input id="code" oninput="lookup()" autocomplete="off">
+Nazwa towaru
+<input id="name" list="products">
+<datalist id="products"></datalist>
+<button onclick="findName()">Znajdz po nazwie</button>
+Regal
+<input id="shelf" value="A01">
+Ilosc
+<input id="qty" type="number" min="0" step="any">
+<button onclick="save()">Zapisz pozycje</button>
+</section>
+<section>
+<h3 id="count"></h3>
+<div id="list"></div>
+<button onclick="exportCSV()">Pobierz wyniki CSV</button>
+</section>
+<script>
+const e=id=>document.getElementById(id);
+let rows=JSON.parse(localStorage.getItem('maxima2rows')||'[]');
+let catalog=JSON.parse(localStorage.getItem('maxima2catalog')||'[]');
+let scanner,active=false,editing=-1;
+function persist(){
+try{localStorage.setItem('maxima2rows',JSON.stringify(rows));return true}
+catch(err){alert('Blad zapisu. Pobierz kopie CSV.');return false}
+}
+function parseCSV(s){
+let result=[],row=[],field='',quoted=false;
+s=s.replace(/^\uFEFF/,'');
+for(let i=0;i<s.length;i++){
+let c=s[i];
+if(c==='"'){
+if(quoted&&s[i+1]==='"'){field+='"';i++}
+else quoted=!quoted;
+}else if(!quoted&&c===';'){row.push(field);field=''}
+else if(!quoted&&(c==='\n'||c==='\r')){
+if(c==='\r'&&s[i+1]==='\n')i++;
+row.push(field);result.push(row);row=[];field='';
+}else field+=c;
+}
+if(quoted)throw Error('Niepoprawny CSV');
+if(field||row.length){row.push(field);result.push(row)}
+return result;
+}
+async function loadCatalog(){
+let f=e('file').files[0];
+if(!f)return alert('Wybierz plik CSV');
+try{
+let data=parseCSV(await f.text());
+let h=data.shift();
+if(!h||h.map(x=>x.trim().toLowerCase()).join(';')!=='kod;symbol;nazwa')throw Error('Wymagany naglowek Kod;Symbol;Nazwa');
+let next=data.filter(r=>r.length===3&&r[1]&&r[2]).map(r=>r.map(x=>x.trim()));
+if(!next.length)throw Error('Brak towarow');
+localStorage.setItem('maxima2catalog',JSON.stringify(next));
+catalog=next;showCatalog();
+}catch(err){alert(err.message)}
+}
+function showCatalog(){
+e('catalogCount').textContent='Towary: '+catalog.length;
+e('products').replaceChildren();
+catalog.forEach(r=>{
+let o=document.createElement('option');
+o.value=r[2];e('products').appendChild(o);
+});
+}
+function lookup(){
+let k=e('code').value.trim().toLowerCase();
+let hits=k?catalog.filter(r=>r[0].toLowerCase()===k||r[1].toLowerCase()===k):[];
+e('name').value=hits.length===1?hits[0][2]:'';
+e('status').textContent=hits.length>1?'Kod niejednoznaczny - sprawdz kartoteke':'';
+}
+function findName(){
+let n=e('name').value.trim().toLowerCase();
+let hits=catalog.filter(r=>r[2].toLowerCase()===n);
+if(hits.length!==1)return alert('Wybierz jednoznaczna nazwe towaru');
+e('code').value=hits[0][0]||hits[0][1];
+}
+async function scan(){
+if(active)return;
+try{
+scanner=new Html5Qrcode('reader');
+active=true;
+await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:130}},async k=>{
+if(!active)return;
+active=false;
+e('code').value=k;
+lookup();
+try{await scanner.stop();scanner.clear()}catch(err){}
+e('qty').focus();
+},()=>{});
+}catch(err){active=false;e('status').textContent='Blad aparatu: '+err}
+}
+function save(){
+let k=e('code').value.trim(),n=e('name').value.trim(),s=e('shelf').value.trim();
+let q=Number(e('qty').value);
+if(!k||!s||e('qty').value===''||!Number.isFinite(q)||q<0)return alert('Uzupelnij kod, regal i ilosc');
+let hits=catalog.filter(r=>r[0]===k||r[1]===k);
+if(hits.length>1)return alert('Niejednoznaczny kod');
+if(hits.length===1){k=hits[0][1];n=hits[0][2]}
+let old=JSON.stringify(rows);
+if(editing>=0)rows.splice(editing,1);
+let r=rows.find(x=>x[0]===k&&x[2]===s);
+if(r){r[3]=Math.round((r[3]+q)*1000000)/1000000}
+else rows.push([k,n,s,q]);
+if(!persist()){rows=JSON.parse(old);return}
+editing=-1;
+e('code').value='';e('name').value='';e('qty').value='';
+e('status').textContent='Zapisano';
+show();
+}
+function edit(i){
+editing=i;
+let r=rows[i];
+e('code').value=r[0];e('name').value=r[1];
+e('shelf').value=r[2];e('qty').value=r[3];
+e('status').textContent='Edycja pozycji';
+e('qty').focus();
+}
+function removeRow(i){
+if(!confirm('Usunac pozycje?'))return;
+let old=JSON.stringify(rows);
+rows.splice(i,1);
+if(!persist())rows=JSON.parse(old);
+editing=-1;show();
+}
+function show(){
+e('count').textContent='Pozycje: '+rows.length;
+e('list').replaceChildren();
+rows.forEach((r,i)=>{
+let d=document.createElement('div');d.className='item';
+let p=document.createElement('p');
+p.textContent=r.join(' | ');d.appendChild(p);
+let b=document.createElement('button');b.textContent='Popraw';b.onclick=()=>edit(i);d.appendChild(b);
+let c=document.createElement('button');c.textContent='Usun';c.onclick=()=>removeRow(i);d.appendChild(c);
+e('list').appendChild(d);
+});
+}
+function exportCSV(){
+let csv=[['Kod lub symbol','Nazwa','Regal','Ilosc'],...rows].map(r=>r.map(v=>{
+let s=String(v);
+if(/^[=+@\-\t\r]/.test(s))s="'"+s;
+return '"'+s.replace(/"/g,'""')+'"';
+}).join(';')).join('\r\n');
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+a.download='MAXIMA_2_inwentaryzacja.csv';a.click();
+}
+showCatalog();show();
+</script>
+</body>
+</html>
