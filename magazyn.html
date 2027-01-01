@@ -2,13 +2,13 @@
 <html lang="pl">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MAXIMA MOBILE 3.0.1</title>
+<title>MAXIMA MOBILE 3.0.2</title>
 <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
 </script>
 <style>*{box-sizing:border-box}body{background:#142536;color:white;font:17px Arial;margin:0;padding:16px}section{background:#243b50;padding:16px;border-radius:12px;margin:12px 0}input,button,select{width:100%;padding:13px;margin:6px 0;border:0;border-radius:8px;font-size:17px}button{background:#087e59;color:white;font-weight:bold}small{color:#cbd5e1}.item{border-bottom:1px solid #657687;padding:10px 0}.item button{width:48%;font-size:14px}#reader{background:white;color:black}details.settings{background:#243b50;padding:16px;border-radius:12px;margin:12px 0}summary{cursor:pointer;font-weight:bold}h1{font-size:clamp(23px,6vw,34px);margin:8px 0}input,select{color:#142536}button{min-height:44px}button:active{opacity:.8}
-body{max-width:620px;margin:auto;background:#102338;padding:14px;line-height:1.4}header,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header b{font-size:21px;letter-spacing:1px}header span{color:#69ecc8}nav{background:#102338;position:sticky;top:0;z-index:5;padding:6px 0}nav button{font-size:14px;padding:8px 2px;background:#243b50}nav [aria-pressed=true]{background:#62e7be;color:#102338}section{margin:8px 0;background:#20384e}input,select{margin:4px 0 14px;background:white;max-width:100%}button{background:#087354}#matches button,.item button,button.secondary{background:#35556e}#matches{max-height:35vh;overflow:auto}#matches button{text-align:left;font-size:15px}#reader:empty,#status:empty{display:none}#reader{overflow:hidden;border-radius:10px}#status{color:#83f3ce}#list{max-height:45vh;overflow:auto}.item{overflow-wrap:anywhere}h3{margin:0}summary{padding:9px 0}input[type=file]{font-size:14px}#qty{font-size:22px;font-weight:bold}#info{font-size:14px;color:#cad9e7}#reader video{max-width:100%}[hidden]{display:none!important}</style>
+body{max-width:620px;margin:auto;background:#102338;padding:14px;line-height:1.4}header,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header b{font-size:21px;letter-spacing:1px}header span{color:#69ecc8}nav{background:#102338;position:sticky;top:0;z-index:5;padding:6px 0}nav button{font-size:14px;padding:8px 2px;background:#243b50}nav [aria-pressed=true]{background:#62e7be;color:#102338}section{margin:8px 0;background:#20384e}input,select{margin:4px 0 14px;background:white;max-width:100%}button{background:#087354}#matches button,.item button,button.secondary{background:#35556e}#matches{max-height:35vh;overflow:auto}#matches button{text-align:left;font-size:15px}#reader:empty:not(.running),#status:empty{display:none}#reader{overflow:hidden;border-radius:10px}#status{color:#83f3ce}#list{max-height:45vh;overflow:auto}.item{overflow-wrap:anywhere}h3{margin:0}summary{padding:9px 0}input[type=file]{font-size:14px}#qty{font-size:22px;font-weight:bold}#info{font-size:14px;color:#cad9e7}#reader video{max-width:100%}[hidden]{display:none!important}</style>
 <body>
-<header><b>MAXIMA <span>3.0.1</span></b><small>Inwentaryzacja</small></header>
+<header><b>MAXIMA <span>3.0.2</span></b><small>Inwentaryzacja</small></header>
 <nav><button onclick="page(0)">Liczenie</button><button onclick="page(1)">Spis</button><button onclick="page(2)">Ustawienia</button></nav>
 <div id="info"></div><p id="migration" role="status"></p><div id="reader"></div><button hidden id="stopCam" class="secondary" onclick="stopScan()">Zatrzymaj aparat</button><p id="status">
 </p><section id="entry"><button onclick="scan('code')">Skanuj aparatem</button><label for="code">Kod lub symbol</label><input id="code" oninput="lookup()" autocomplete="off"><label for="name">Nazwa towaru</label><input id="name" oninput="searchName()">
@@ -81,8 +81,39 @@ function choose(r){selected=r[1];e('code').value=r[1];e('name').value=r[2];e('se
 function displayHits(hits){e('matches').replaceChildren();hits.slice(0,40).forEach(r=>{let b=document.createElement('button');b.textContent=r[1]+' | '+r[2]+' | '+(r[0]||'brak kodu');b.onclick=()=>choose(r);e('matches').append(b)});e('status').textContent=hits.length+' wyników'+(hits.length>40?' (pierwsze 40)':'')}
 function lookup(){clearSelection();let k=e('code').value.trim().toLowerCase();let hits=k?catalog.filter(r=>r[0].toLowerCase()===k||r[1].toLowerCase()===k):[];e('name').value='';if(hits.length===1)choose(hits[0]);else displayHits(hits)}
 function searchName(){clearSelection();let n=e('name').value.trim().toLowerCase();if(n.length<2)return;displayHits(catalog.filter(r=>r[2].toLowerCase().includes(n)||r[1].toLowerCase().includes(n)))}
-async function stopScan(){if(!active)return;active=false;e("stopCam").hidden=true;try{await scanner.stop();scanner.clear()}catch(err){e('status').textContent=String(err)}}
-async function scan(target){if(active)return;window.scrollTo(0,0);try{scanner=new Html5Qrcode('reader');active=true;await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:Math.min(250,e('reader').clientWidth-12),height:130}},async k=>{if(!active)return;e(target).value=k;if(target==='code')lookup();await stopScan();e(target==='code'?'qty':'newCode').focus()},()=>{});e("stopCam").hidden=false}catch(err){active=false;e('status').textContent='Sprawdź połączenie, dostęp do aparatu i adres HTTPS. Kod możesz wpisać ręcznie.'}}
+let scanId=0
+async function stopScan(){
+ ++scanId;active=false;const cam=scanner;scanner=null;e('stopCam').hidden=true
+ if(cam){try{await cam.stop()}catch{}try{cam.clear()}catch{}}
+ if(!active){e('reader').replaceChildren();e('reader').classList.remove('running')}
+}
+async function scan(target){
+ if(active)return
+ const id=++scanId,box=e('reader'),status=e('status')
+ active=true;box.classList.add('running');window.scrollTo(0,0);status.textContent='Uruchamiam aparat…';e('stopCam').hidden=false
+ async function accept(k){if(!active||id!==scanId||!k)return;await stopScan();e(target).value=k;status.textContent='Odczytano kod';if(target==='code')lookup();e(target==='code'?'qty':'newCode').focus()}
+ try{
+ if(!navigator.mediaDevices?.getUserMedia)throw Error('Brak dostępu do aparatu. Otwórz stronę HTTPS bezpośrednio w Chrome.')
+ if(typeof Html5Qrcode==='function'){
+ const cam=scanner=new Html5Qrcode('reader')
+ await cam.start({facingMode:'environment'},{fps:10},accept,()=>{})
+ if(id!==scanId){try{await cam.stop();cam.clear()}catch{}return}
+ }else{
+ if(!window.BarcodeDetector)throw Error('Skaner nie został pobrany. Sprawdź internet i odśwież stronę.')
+ const detector=new BarcodeDetector(),video=document.createElement('video');video.muted=true;video.playsInline=true;video.style.width='100%'
+ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+ const stop=()=>stream.getTracks().forEach(t=>t.stop())
+ if(id!==scanId){stop();return}
+ scanner={stop,clear:()=>video.remove()};box.append(video);video.srcObject=stream;await video.play()
+ async function read(){if(id!==scanId)return;try{const hits=await detector.detect(video);if(hits.length)return accept(hits[0].rawValue)}catch(err){if(id===scanId){await stopScan();status.textContent='Błąd odczytu. Odśwież stronę i spróbuj ponownie.'}return}setTimeout(read,120)}
+ read()
+ }
+ if(id===scanId)status.textContent='Ustaw jeden kod na środku obrazu.'
+ }catch(err){
+ if(id!==scanId)return;await stopScan();const msg=String(err)
+ status.textContent=/NotAllowed|Permission|denied/i.test(msg)?'Brak zgody. W Chrome otwórz ustawienia tej strony i zezwól na aparat.':/NotReadable|TrackStart/i.test(msg)?'Aparat zajęty. Zamknij inne aplikacje korzystające z aparatu.':/NotFound|Overconstrained/i.test(msg)?'Nie znaleziono aparatu. Sprawdź ustawienia urządzenia.':msg
+ }}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)stopScan()})
 function changeCode(){let hits=catalog.filter(r=>r[1]===selected),k=e('newCode').value.trim();if(hits.length!==1||!k)return alert('Wybierz jednoznaczny towar i wpisz kod');let r=hits[0];if(r[0]===k)return alert('Kod bez zmian');if(catalog.some(x=>x!==r&&(x[0].toLowerCase()===k.toLowerCase()||x[1].toLowerCase()===k.toLowerCase())))return alert('Kod jest już używany przez inną kartotekę');if(!confirm('Zmienić kod '+r[1]+' z '+(r[0]||'brak')+' na '+k+'?'))return;let next=catalog.map(x=>x===r?[k,x[1],x[2]]:x),log=[...changes,[r[1],r[2],r[0],k,new Date().toISOString()]];try{store3.setItem('maxima22changes',JSON.stringify(log));try{store3.setItem('maxima2catalog',JSON.stringify(next))}catch(err){store3.setItem('maxima22changes',JSON.stringify(changes));throw err}catalog=next;changes=log;choose(next.find(x=>x[1]===selected));showCatalog();alert('Kod zapisany lokalnie')}catch(err){alert('Błąd zapisu: '+err)}}
 function save(){if(!e('collector').value){page(2);return alert('Wybierz numer kolektora')}let k=e('code').value.trim(),n=e('name').value.trim(),s=e('shelf').value.trim(),q=Number(e('qty').value);if(!k||!s||e('qty').value===''||!Number.isFinite(q)||q<0)return alert('Uzupełnij kod i ilość');let hits=catalog.filter(r=>r[0]===k||r[1]===k);if(selected===k){let exact=catalog.filter(r=>r[1]===k);if(exact.length===1)hits=exact}if(hits.length>1)return alert('Niejednoznaczny kod');if(!hits.length)return alert('Nie znaleziono towaru w kartotece');if(hits.length===1){k=hits[0][1];n=hits[0][2]}let old=JSON.stringify(rows);let prior={rows:JSON.parse(old),notes:[...notes],history:[...history]};if(editing<0&&rows.some(x=>x[0]===k)&&!confirm('Towar już liczony. Dodać kolejną ilość?'))return;if(editing>=0)rows.splice(editing,1);let r=rows.find(x=>x[0]===k&&x[2]===s);if(r)r[3]=Math.round((r[3]+q)*1000000)/1000000;else rows.push([k,n,s,q]);if(!persist()){rows=JSON.parse(old);return}previous=prior;let now=new Date().toISOString();history.push([now,k,n,q,editing>=0?'Korekta':'Zapis',e('worker').value]);if(e('note').value.trim())notes.push([now,k,n,e('note').value.trim(),e('worker').value]);try{storeLogs()}catch(err){alert('Spis zapisany, ale błąd zapisu historii lub uwag')}e('note').value='';if(navigator.vibrate)navigator.vibrate(80);editing=-1;e('code').value='';e('name').value='';e('qty').value='';clearSelection();e('status').textContent='Zapisano';saves++;try{store3.setItem('maximaAutoSaves',String(saves));if(saves>=100){exportCSV(true);}}catch(err){alert('Błąd autoeksportu. Pobierz wyniki ręcznie.')}show()}
 function edit(i){page(0);editing=i;clearSelection();let r=rows[i];e('code').value=r[0];e('name').value=r[1];e('shelf').value=r[2];e('qty').value=r[3];e('status').textContent='Edycja pozycji';e('qty').focus()}
