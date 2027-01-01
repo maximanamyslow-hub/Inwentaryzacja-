@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAXIMA MOBILE 3.1 TEST</title>
+<script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
+</script>
+<style>*{box-sizing:border-box}body{background:#142536;color:white;font:17px Arial;margin:0;padding:16px}section{background:#243b50;padding:16px;border-radius:12px;margin:12px 0}input,button,select{width:100%;padding:13px;margin:6px 0;border:0;border-radius:8px;font-size:17px}button{background:#087e59;color:white;font-weight:bold}small{color:#cbd5e1}.item{border-bottom:1px solid #657687;padding:10px 0}.item button{width:48%;font-size:14px}#reader{background:white;color:black}details.settings{background:#243b50;padding:16px;border-radius:12px;margin:12px 0}summary{cursor:pointer;font-weight:bold}h1{font-size:clamp(23px,6vw,34px);margin:8px 0}input,select{color:#142536}button{min-height:44px}button:active{opacity:.8}
+body{max-width:620px;margin:auto;background:#102338;padding:14px;line-height:1.4}header,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header b{font-size:21px;letter-spacing:1px}header span{color:#69ecc8}nav{background:#102338;position:sticky;top:0;z-index:5;padding:6px 0}nav button{font-size:14px;padding:8px 2px;background:#243b50}nav [aria-pressed=true]{background:#62e7be;color:#102338}section{margin:8px 0;background:#20384e}input,select{margin:4px 0 14px;background:white;max-width:100%}button{background:#087354}#matches button,.item button,button.secondary{background:#35556e}#matches{max-height:35vh;overflow:auto}#matches button{text-align:left;font-size:15px}#reader:empty,#status:empty{display:none}#reader{overflow:hidden;border-radius:10px}#status{color:#83f3ce}#list{max-height:45vh;overflow:auto}.item{overflow-wrap:anywhere}h3{margin:0}summary{padding:9px 0}input[type=file]{font-size:14px}#qty{font-size:22px;font-weight:bold}#info{font-size:14px;color:#cad9e7}#reader video{max-width:100%}[hidden]{display:none!important}</style>
+<body>
+<header><b>MAXIMA <span>3.1 TEST</span></b><small>Inwentaryzacja</small></header>
+<nav><button onclick="page(0)">Liczenie</button><button onclick="page(1)">Spis</button><button onclick="page(2)">Ustawienia</button></nav>
+<div id="info"></div><div id="reader"></div><button hidden id="stopCam" class="secondary" onclick="stopScan()">Zatrzymaj aparat</button><p id="status">
+</p><section id="entry"><button onclick="scan('code')">Skanuj aparatem</button><label for="code">Kod lub symbol</label><input id="code" oninput="lookup()" autocomplete="off"><label for="name">Nazwa towaru</label><input id="name" oninput="searchName()">
+<div id="matches">
+</div>
+
+<input id="shelf" type="hidden" value="A01"><p id="stockView" style="white-space:pre-line"></p><label for="qty">Ilość</label><input inputmode="decimal" id="qty" type="number" min="0" step="any">
+<details>
+<summary>Uwagi (opcjonalne)</summary>
+<select id="issue"><option value="">Bez zgłoszenia</option><option>Duplikat</option><option>Brak kodu</option><option>Błędna nazwa</option><option>Błędna jednostka</option></select><input id="note" placeholder="Uwagi do produktu">
+</details>
+<button onclick="save()">Zapisz pozycję</button>
+</section>
+<section hidden id="inventory">
+<h3 id="count">
+</h3>
+<p id="autoCount">
+</p>
+<div id="list">
+</div>
+<button onclick="undo()">Cofnij ostatnią zmianę</button>
+<button onclick="exportCSV()">Eksport do Subiekta</button>
+<label>Szablon ZK EPP (lokalny)</label><input id="eppTemplate" type="file" onchange="loadTemplate()"><button onclick="exportEPP()">Eksport EPP – ZK (test)</button><button onclick="exportNotes()">Eksport uwag</button>
+<button onclick="exportHistory()">Historia zapisów CSV</button>
+</section>
+<div hidden id="setup">
+<section>Numer kolektora<select id="collector" onchange="store3.setItem('maximaCollector',this.value)">
+<option value="">Wybierz numer</option>
+<option>01</option>
+<option>02</option>
+<option>03</option>
+</select>Pracownik<input id="worker" onchange="store3.setItem('maximaWorker',this.value)">
+<small>Ustaw inny numer na każdym telefonie.</small>
+</section>
+<section>
+<b>Stany magazynowe – ręczny eksport</b><p id="stockDate"></p><input type="datetime-local" id="snapshotDate"><input type="file" id="stockFile" accept=".csv"><button onclick="loadStocks()">Wczytaj stany CSV</button><small>Symbol;Stan;Aktywny (1/0);Jednostka. Data eksportu obowiązkowa. Brak symbolu nie oznacza zera.</small><hr><b>Kartoteka towarów</b>
+<input type="file" id="file" accept=".csv">
+<button onclick="loadCatalog()">Importuj kartotekę CSV</button>
+<small>Format: Kod;Symbol;Nazwa</small>
+<p id="catalogCount">
+</p>
+<button onclick="backup()">Kopia zapasowa JSON</button>
+<input type="file" id="restoreFile" accept=".json">
+<button onclick="restoreBackup()">Odtwórz kopię JSON</button>
+</section>
+<section>
+<h3>Edycja kodu kreskowego</h3>
+<small>Wyszukaj towar powyżej i wybierz jego symbol.</small>
+<p id="selected">Nie wybrano towaru</p>
+<input id="newCode" placeholder="Nowy kod kreskowy" autocomplete="off">
+<button onclick="scan('newCode')">Skanuj nowy kod</button>
+<button onclick="changeCode()">Zapisz kod kreskowy</button>
+<p id="changesCount">
+</p>
+<button onclick="exportChanges()">Eksport zmian kodów CSV</button>
+</section>
+</div>
+<script>
+const store3={getItem:k=>localStorage.getItem('MAXIMA31TEST:'+k),setItem:(k,v)=>localStorage.setItem('MAXIMA31TEST:'+k,v),removeItem:k=>localStorage.removeItem('MAXIMA31TEST:'+k)}
+function info(){e('info').textContent=(e('collector').value?'Kolektor '+e('collector').value:'Wybierz kolektor w ustawieniach')+' · Towary '+catalog.length+' · Spis '+rows.length}
+function page(i){if(active)stopScan();['entry','inventory','setup'].forEach((id,j)=>e(id).hidden=i!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));info();window.scrollTo(0,0)}
+const e=id=>document.getElementById(id);let rows=JSON.parse(store3.getItem('maxima2rows')||'[]'),catalog=JSON.parse(store3.getItem('maxima2catalog')||'[]'),changes=JSON.parse(store3.getItem('maxima22changes')||'[]');let scanner,active=false,editing=-1,selected=null;let saves=Number(store3.getItem("maximaAutoSaves")||0)||0;
+let history=JSON.parse(store3.getItem("maximaHistory3")||"[]"), notes=JSON.parse(store3.getItem("maximaNotes3")||"[]");let previous=null; e("collector").value=store3.getItem("maximaCollector")||"";e("worker").value=store3.getItem("maximaWorker")||"";
+function persist(){try{store3.setItem('maxima2rows',JSON.stringify(rows));return true}catch(err){alert('Błąd zapisu. Pobierz kopię CSV.');return false}}
+function parseCSV(s){let result=[],row=[],field='',quoted=false;s=s.replace(/^\uFEFF/,'');for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===';'){row.push(field);field=''}else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;row.push(field);result.push(row);row=[];field=''}else field+=c}if(quoted)throw Error('Niepoprawny CSV');if(field||row.length){row.push(field);result.push(row)}return result}
+async function loadCatalog(){let f=e('file').files[0];if(!f)return alert('Wybierz plik CSV');try{let data=parseCSV(await f.text()),h=data.shift();if(!h||h.map(x=>x.trim().toLowerCase()).join(';')!=='kod;symbol;nazwa')throw Error('Wymagany nagłówek Kod;Symbol;Nazwa');let next=data.filter(r=>r.length===3&&r[1]&&r[2]).map(r=>r.map(x=>x.trim()));if(!next.length)throw Error('Brak towarów');if(changes.length)return alert('Najpierw rozlicz zmiany kodów. Import zablokowany, aby ich nie utracić.');if(!confirm('Zastąpić kartotekę? Spis pozostanie.'))return;store3.setItem('maxima2catalog',JSON.stringify(next));catalog=next;clearSelection();showCatalog()}catch(err){alert(err.message)}}
+function showCatalog(){info();e('catalogCount').textContent='Towary: '+catalog.length;e('changesCount').textContent='Zmiany kodów: '+changes.length}
+function clearSelection(){selected=null;e('selected').textContent='Nie wybrano towaru';e('newCode').value='';e('matches').replaceChildren()}
+function choose(r){selected=r[1];e('code').value=r[1];e('name').value=r[2];e('selected').textContent=r[1]+' | '+r[2]+' | Kod: '+(r[0]||'brak');e('newCode').value=r[0];e('matches').replaceChildren()}
+function displayHits(hits){e('matches').replaceChildren();hits.slice(0,40).forEach(r=>{let b=document.createElement('button');b.textContent=r[1]+' | '+r[2]+' | '+(r[0]||'brak kodu');b.onclick=()=>choose(r);e('matches').append(b)});e('status').textContent=hits.length+' wyników'+(hits.length>40?' (pierwsze 40)':'')}
+function lookup(){clearSelection();let k=e('code').value.trim().toLowerCase();let hits=k?catalog.filter(r=>r[0].toLowerCase()===k||r[1].toLowerCase()===k):[];e('name').value='';if(hits.length===1)choose(hits[0]);else displayHits(hits)}
+function searchName(){clearSelection();let n=e('name').value.trim().toLowerCase();if(n.length<2)return;displayHits(catalog.filter(r=>r[2].toLowerCase().includes(n)||r[1].toLowerCase().includes(n)))}
+async function stopScan(){if(!active)return;active=false;e("stopCam").hidden=true;try{await scanner.stop();scanner.clear()}catch(err){e('status').textContent=String(err)}}
+async function scan(target){if(active)return;window.scrollTo(0,0);try{scanner=new Html5Qrcode('reader');active=true;await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:Math.min(250,e('reader').clientWidth-12),height:130}},async k=>{if(!active)return;e(target).value=k;if(target==='code')lookup();await stopScan();e(target==='code'?'qty':'newCode').focus()},()=>{});e("stopCam").hidden=false}catch(err){active=false;e('status').textContent='Sprawdź połączenie, dostęp do aparatu i adres HTTPS. Kod możesz wpisać ręcznie.'}}
+function changeCode(){let hits=catalog.filter(r=>r[1]===selected),k=e('newCode').value.trim();if(hits.length!==1||!k)return alert('Wybierz jednoznaczny towar i wpisz kod');let r=hits[0];if(r[0]===k)return alert('Kod bez zmian');if(catalog.some(x=>x!==r&&(x[0].toLowerCase()===k.toLowerCase()||x[1].toLowerCase()===k.toLowerCase())))return alert('Kod jest już używany przez inną kartotekę');if(!confirm('Zmienić kod '+r[1]+' z '+(r[0]||'brak')+' na '+k+'?'))return;let next=catalog.map(x=>x===r?[k,x[1],x[2]]:x),log=[...changes,[r[1],r[2],r[0],k,new Date().toISOString()]];try{store3.setItem('maxima22changes',JSON.stringify(log));try{store3.setItem('maxima2catalog',JSON.stringify(next))}catch(err){store3.setItem('maxima22changes',JSON.stringify(changes));throw err}catalog=next;changes=log;choose(next.find(x=>x[1]===selected));showCatalog();alert('Kod zapisany lokalnie')}catch(err){alert('Błąd zapisu: '+err)}}
+function save(){if(!e('collector').value)return alert('Wybierz numer kolektora');let k=e('code').value.trim(),n=e('name').value.trim(),s=e('shelf').value.trim(),q=Number(e('qty').value);if(!k||!s||e('qty').value===''||!Number.isFinite(q)||q<0)return alert('Uzupełnij kod i ilość');let hits=catalog.filter(r=>r[0]===k||r[1]===k);if(selected===k){let exact=catalog.filter(r=>r[1]===k);if(exact.length===1)hits=exact}if(hits.length>1)return alert('Niejednoznaczny kod');if(!hits.length)return alert('Nie znaleziono towaru w kartotece');if(hits.length===1){k=hits[0][1];n=hits[0][2]}let old=JSON.stringify(rows);let prior={rows:JSON.parse(old),notes:[...notes],history:[...history]};if(editing<0&&rows.some(x=>x[0]===k)&&!confirm('Towar już liczony. Dodać kolejną ilość?'))return;if(editing>=0)rows.splice(editing,1);let r=rows.find(x=>x[0]===k&&x[2]===s);if(r)r[3]=Math.round((r[3]+q)*1000000)/1000000;else rows.push([k,n,s,q]);if(!persist()){rows=JSON.parse(old);return}previous=prior;let now=new Date().toISOString();history.push([now,k,n,q,editing>=0?'Korekta':'Zapis',e('worker').value]);if(e('note').value.trim()||e('issue').value)notes.push([now,k,n,[e('issue').value,e('note').value.trim()].filter(Boolean).join(': '),e('worker').value]);e('issue').value='';try{storeLogs()}catch(err){alert('Spis zapisany, ale błąd zapisu historii lub uwag')}e('note').value='';if(navigator.vibrate)navigator.vibrate(80);editing=-1;e('code').value='';e('name').value='';e('qty').value='';clearSelection();e('status').textContent='Zapisano';saves++;try{store3.setItem('maximaAutoSaves',String(saves));if(saves>=100){exportCSV(true);}}catch(err){alert('Błąd autoeksportu. Pobierz wyniki ręcznie.')}show()}
+function edit(i){page(0);editing=i;clearSelection();let r=rows[i];e('code').value=r[0];e('name').value=r[1];e('shelf').value=r[2];e('qty').value=r[3];e('status').textContent='Edycja pozycji';e('qty').focus()}
+function removeRow(i){if(!confirm('Usunąć pozycję?'))return;let old=JSON.stringify(rows);let prior={rows:JSON.parse(old),notes:[...notes],history:[...history]};rows.splice(i,1);if(!persist())rows=JSON.parse(old);else previous=prior;editing=-1;show()}
+function show(){info();e('autoCount').textContent='Zapisy od ostatniego eksportu: '+saves+' / 100';e('count').textContent='Pozycje: '+rows.length;e('list').replaceChildren();rows.forEach((r,i)=>{let d=document.createElement('div');d.className='item';let p=document.createElement('p');p.textContent=[r[0],r[1],r[3]].join(' | ')+' | '+stockLabel(r[0]);d.append(p);for(let [label,fn] of [['Popraw',()=>edit(i)],['Usuń',()=>removeRow(i)]]){let b=document.createElement('button');b.textContent=label;b.onclick=fn;d.append(b)}e('list').append(d)})}
+function download(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function csv(data){return '\uFEFF'+data.map(r=>r.map(v=>{let s=String(v);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}).join(';')).join('\r\n')}
+function fileId(){let k=e('collector').value;if(!k)throw Error('Wybierz numer kolektora');let seq=Number(store3.getItem('maximaSeq3')||0)+1;store3.setItem('maximaSeq3',String(seq));let unique=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');return 'K'+k+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'_'+String(seq).padStart(5,'0')+'_'+unique}
+function exportCSV(auto=false){try{if(!rows.length)return alert('Brak spisu');let id=fileId();download((auto?'KOPIA_NIE_IMPORTOWAC_':'MAXIMA_IMPORT_')+id+'.csv',csv([['Kod lub symbol','Nazwa','Regal','Ilosc'],...rows]),'text/csv;charset=utf-8');store3.setItem('maximaAutoSaves','0');saves=0;show();e('status').textContent='Zlecono pobranie '+(auto?'kopii':'pliku importowego')+'. Sprawdź folder Pobrane. Importuj tylko ostatni spis każdego kolektora.'}catch(err){alert(err.message)}}
+function storeLogs(){store3.setItem('maximaHistory3',JSON.stringify(history));store3.setItem('maximaNotes3',JSON.stringify(notes))}
+function undo(){if(!previous)return alert('Brak operacji do cofnięcia w tej sesji');if(!confirm('Cofnąć ostatnią zmianę?'))return;let old=rows;rows=previous.rows;if(!persist()){rows=old;return}notes=previous.notes;history=previous.history;try{storeLogs()}catch(err){alert('Błąd zapisu historii')}previous=null;editing=-1;show()}
+function exportNotes(){try{download('UWAGI_'+fileId()+'.csv',csv([['Data','Symbol','Nazwa','Uwagi','Pracownik'],...notes]),'text/csv;charset=utf-8')}catch(err){alert(err.message)}}
+function exportHistory(){try{download('HISTORIA_'+fileId()+'.csv',csv([['Data','Symbol','Nazwa','Ilosc','Operacja','Pracownik'],...history]),'text/csv;charset=utf-8')}catch(err){alert(err.message)}}
+function exportChanges(){download('MAXIMA_zmiany_kodow.csv',csv([['Symbol','Nazwa','Stary kod','Nowy kod','Data'],...changes]),'text/csv;charset=utf-8')}
+function backup(){download('MAXIMA_kopia.json',JSON.stringify({maxima2rows:rows,maxima2catalog:catalog,maxima22changes:changes,history,notes,saves,stockSnapshot}),'application/json')}
+async function restoreBackup(){let f=e('restoreFile').files[0];if(!f)return alert('Wybierz kopię JSON');try{let x=JSON.parse(await f.text());if(!Array.isArray(x.maxima2rows)||!Array.isArray(x.maxima2catalog)||!Array.isArray(x.maxima22changes)||!x.maxima2rows.every(r=>Array.isArray(r)&&r.length===4&&typeof r[3]==='number'&&Number.isFinite(r[3]))||!x.maxima2catalog.every(r=>Array.isArray(r)&&r.length===3&&r.every(v=>typeof v==='string')))throw Error('Nieprawidłowa kopia');if(!confirm('Zastąpić bieżący spis i kartotekę? Najpierw wykonaj własną kopię.'))return;let values={maxima2rows:x.maxima2rows,maxima2catalog:x.maxima2catalog,maxima22changes:x.maxima22changes,maximaHistory3:x.history||[],maximaNotes3:x.notes||[]};let old=Object.fromEntries(Object.keys(values).map(k=>[k,store3.getItem(k)]));try{for(let k in values)store3.setItem(k,JSON.stringify(values[k]))}catch(err){for(let k in old){if(old[k]===null)store3.removeItem(k);else store3.setItem(k,old[k])}throw err}if(x.stockSnapshot)store3.setItem('stockSnapshot31',JSON.stringify(x.stockSnapshot));location.reload()}catch(err){alert('Błąd odtwarzania: '+err.message)}}
+
+let stockSnapshot=JSON.parse(store3.getItem('stockSnapshot31')||'null');
+function stockFor(k){return stockSnapshot?.items.find(x=>x[0]===k)}
+function stockLabel(k){let r=stockFor(k);return r?'Stan: '+r[1]+' '+r[3]+' | '+(r[2]?'aktywny':'nieaktywny'):'Stan nieznany'}
+function stockRefresh(){e('stockDate').textContent=stockSnapshot?'Eksport: '+stockSnapshot.date:'Brak importu stanów';let k=selected||e('code').value.trim(),r=stockFor(k),q=Number(e('qty').value);e('stockView').textContent=stockLabel(k)+(r?'\nEksport: '+stockSnapshot.date:'')+(r&&e('qty').value!==''?'\nRóżnica orientacyjna (ta pozycja): '+(q-r[1]):'')}
+async function loadStocks(){try{let f=e('stockFile').files[0],date=e('snapshotDate').value;if(!f||!date)throw Error('Wybierz plik i datę eksportu');let d=parseCSV(await f.text()),h=d.shift();if(h.map(x=>x.trim().toLowerCase()).join(';')!=='symbol;stan;aktywny;jednostka')throw Error('Nieprawidłowy nagłówek');let seen=new Set(),items=d.filter(r=>r.some(Boolean)).map(r=>{let [k,v,a,u]=r.map(x=>x.trim());let n=Number(v.replace(',','.'));if(r.length!==4||!k||!v||!Number.isFinite(n)||!['0','1'].includes(a)||!u||seen.has(k))throw Error('Błędny lub powtórzony symbol: '+k);seen.add(k);return [k,n,a==='1',u]});if(!items.length)throw Error('Pusty plik');let next={date,items};store3.setItem('stockSnapshot31',JSON.stringify(next));stockSnapshot=next;stockRefresh();show()}catch(err){alert(err.message)}}
+const qE=v=>'"'+String(v).replace(/"/g,'""')+'"';
+function cp1250(s){let chars=new TextDecoder('windows-1250').decode(Uint8Array.from({length:256},(_,i)=>i)),map=new Map([...chars].map((c,i)=>[c,i]));return Uint8Array.from([...s].map(c=>{if(!map.has(c))throw Error('Znak spoza Windows-1250: '+c);return map.get(c)}))}
+let eppInfo='',eppHeader='',eppMiddle='',eppGoods='';
+async function loadTemplate(){try{const f=document.getElementById('eppTemplate').files[0];if(!f)throw Error('Wybierz szablon EPP');const t=new TextDecoder('windows-1250').decode(await f.arrayBuffer());const h=t.indexOf('[NAGLOWEK]'),v=t.indexOf('[ZAWARTOSC]',h),m=t.indexOf('[NAGLOWEK]',v),g=t.indexOf('[NAGLOWEK]\r\n"TOWARY"',m),z=t.indexOf('[ZAWARTOSC]',g);if([h,v,m,g,z].some(x=>x<0)||!t.slice(h,v).includes('"ZK"'))throw Error('Nieprawidłowy szablon ZK');eppInfo=t.slice(0,h);eppHeader=t.slice(h,v);eppMiddle=t.slice(m,g);eppGoods=t.slice(g,z);alert('Szablon wczytany lokalnie')}catch(err){alert(err.message)}}
+function exportEPP(){try{if(!eppInfo)throw Error('Najpierw wczytaj lokalny szablon EPP');if(!rows.length)throw Error('Brak spisu');let grouped=new Map();for(let [k,n,s,q] of rows){if(!k||!Number.isFinite(q)||q<=0)throw Error('EPP testowy wymaga dodatnich ilości: '+k);let r=grouped.get(k)||[k,n,0];r[2]+=q;grouped.set(k,r)}let items=[...grouped.values()];if(!confirm('Test ZK: '+items.length+' pozycji. Kontrahent WZ, ceny 0. Sprawdź jednostki i brak rezerwacji w Subiekcie.'))return;let now=new Date(),date=now.toISOString().slice(0,10).replace(/-/g,'')+'000000',id=fileId(),head=eppHeader.replace(/20270101000000/g,date).replace(',158,1,',','+items.length+',1,').replace('INW K02 A01 TEST','INW K'+e('collector').value+' TEST').replace('1/M/2027','1/M/'+date.slice(0,4));let body=[],goods=[];for(let [i,[k,n,q]] of items.entries()){let u=stockFor(k)?.[3]||'szt.',v=q.toFixed(4);body.push([i+1,1,qE(k),1,1,0,0,'0.0000','0.0000',qE(u),v,v,'0.0000','0.0000','0.0000','23.0000','0.0000','0.0000','0.0000','0.0000','',''].join(','));goods.push([1,qE(k),'','',qE(n),'',qE(n),'','',qE(u),'"23"','23.0000','"23"','23.0000','0.0000','0.0000','',0,'','','','0.0000',0,'','',0,qE(u),'0.0000','0.0000','',0,'',0,0,'','','','','','','',''].join(','))}let out=eppInfo.replace(/20270101154514/g,date)+head+'[ZAWARTOSC]\r\n'+body.join('\r\n')+'\r\n\r\n'+eppMiddle+eppGoods+'[ZAWARTOSC]\r\n'+goods.join('\r\n')+'\r\n\r\n';download('MAXIMA_ZK_TEST_'+id+'.epp',cp1250(out),'application/octet-stream')}catch(err){alert(err.message)}}
+for(let id of ['code','name','qty'])e(id).addEventListener('input',stockRefresh);const oldChoose=choose;choose=function(r){oldChoose(r);stockRefresh()};const oldClear=clearSelection;clearSelection=function(){oldClear();stockRefresh()};stockRefresh();
+
+showCatalog();show();e('collector').addEventListener('change',info);page(e('collector').value?0:2);</script>
+</body>
+</html>
